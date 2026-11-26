@@ -1,6 +1,4 @@
 
-// screens/HomeScreen.js
-
 import React, {
   useCallback,
   useState,
@@ -27,15 +25,15 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
-// =========================================================
 // COMPONENTS
-// =========================================================
 
 import PromoCarousel from "../components/Advert-slide";
 import AirtimePurchaseModal from "../components/AirtimePurchaseModal";
 import BvnRecoveryModal from "../components/BvnRecoveryModal";
 import BvnValidationModal from "../components/BvnValidationModal";
 import CableTVModal from "../components/CableTVModal";
+import CacRegistrationForm from "../components/CacRegistrationForm";
+import ScumlCompanyInfoModal from "../components/ScumlCompanyInfoModal";
 import DataPurchaseModal from "../components/DataPurchaseModal";
 import ExaminationResultPinModal from "../components/ExaminationResultPinModal";
 import HomeScreenHeader from "../components/HomeScreenHeader";
@@ -43,18 +41,15 @@ import ManualFundingBanner from "../components/ManualFundingBanner";
 import NinRecoveryModal from "../components/NinRecoveryModal";
 import NinVerificationModal from "../components/NinVerificationModal";
 import UserCard from "../components/UserCard";
+import { submitCacRegistration } from "../services/cacApi";
 
-// =========================================================
 // BRAND
-// =========================================================
 
 const BRAND_COLOR = "#2A5FD3";
 const BRAND_LIGHT = "#EEF4FF";
 const WHATSAPP_GREEN = "#25D366";
 
-// =========================================================
 // WHATSAPP
-// =========================================================
 
 const WHATSAPP_AGENT_NUMBER = "2347084382293";
 
@@ -66,9 +61,7 @@ const WHATSAPP_AGENT_URL =
     "Hello eVault, I need assistance."
   )}`;
 
-// =========================================================
 // ALERT HELPER
-// =========================================================
 
 function showAlert(message) {
   if (Platform.OS === "web") {
@@ -78,9 +71,7 @@ function showAlert(message) {
   }
 }
 
-// =========================================================
 // COMING SOON
-// =========================================================
 
 function showComingSoon(serviceName) {
   const message =
@@ -97,9 +88,7 @@ function showComingSoon(serviceName) {
   }
 }
 
-// =========================================================
 // WHATSAPP URL
-// =========================================================
 
 async function openWhatsAppUrl(url, fallbackMessage) {
   try {
@@ -117,9 +106,7 @@ async function openWhatsAppUrl(url, fallbackMessage) {
   }
 }
 
-// =========================================================
 // HOME SCREEN
-// =========================================================
 
 export default function HomeScreen() {
   const navigation = useNavigation();
@@ -127,49 +114,22 @@ export default function HomeScreen() {
 
   const TAB_BAR_HEIGHT = 60;
 
-  // =======================================================
   // MODAL STATES
-  // =======================================================
 
-  const [airtimeVisible, setAirtimeVisible] =
-    useState(false);
+  const [airtimeVisible, setAirtimeVisible] = useState(false);
+  const [dataVisible, setDataVisible] = useState(false);
+  const [cableTvVisible, setCableTvVisible] = useState(false);
+  const [cacVisible, setCacVisible] = useState(false);
+  const [scumlVisible, setScumlVisible] = useState(false);
+  const [examResultPinVisible, setExamResultPinVisible] = useState(false);
+  const [bvnVisible, setBvnVisible] = useState(false);
+  const [bvnRecoveryVisible, setBvnRecoveryVisible] = useState(false);
+  const [ninVerificationVisible, setNinVerificationVisible] = useState(false);
+  const [ninRecoveryVisible, setNinRecoveryVisible] = useState(false);
 
-  const [dataVisible, setDataVisible] =
-    useState(false);
-
-  const [cableTvVisible, setCableTvVisible] =
-    useState(false);
-
-  // Exam Result PIN modal
-  const [examResultPinVisible, setExamResultPinVisible] =
-    useState(false);
-
-  // Verify BVN modal
-  const [bvnVisible, setBvnVisible] =
-    useState(false);
-
-  // Recover BVN modal
-  const [bvnRecoveryVisible, setBvnRecoveryVisible] =
-    useState(false);
-
-  // Verify NIN modal
-  const [
-    ninVerificationVisible,
-    setNinVerificationVisible,
-  ] = useState(false);
-
-  // Recover NIN modal
-  const [
-    ninRecoveryVisible,
-    setNinRecoveryVisible,
-  ] = useState(false);
-
-  // =======================================================
   // REFRESH
-  // =======================================================
 
-  const [refreshing, setRefreshing] =
-    useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -179,9 +139,17 @@ export default function HomeScreen() {
     }, 1200);
   }, []);
 
-  // =======================================================
+  // CAC MODAL HANDLERS
+
+  const openCacRegistration = useCallback(() => {
+    setCacVisible(true);
+  }, []);
+
+  const closeCacRegistration = useCallback(() => {
+    setCacVisible(false);
+  }, []);
+
   // NIN MODAL HANDLERS
-  // =======================================================
 
   const openNinVerification = useCallback(() => {
     setNinRecoveryVisible(false);
@@ -193,9 +161,7 @@ export default function HomeScreen() {
     setNinRecoveryVisible(true);
   }, []);
 
-  // =======================================================
   // BVN MODAL HANDLERS
-  // =======================================================
 
   const openBvnVerification = useCallback(() => {
     setBvnRecoveryVisible(false);
@@ -207,17 +173,13 @@ export default function HomeScreen() {
     setBvnRecoveryVisible(true);
   }, []);
 
-  // =======================================================
-  // EXAM RESULT PIN MODAL HANDLER
-  // =======================================================
+  // EXAM RESULT PIN HANDLER
 
   const openExamResultPin = useCallback(() => {
     setExamResultPinVisible(true);
   }, []);
 
-  // =======================================================
   // PROMO CAROUSEL ACTIONS
-  // =======================================================
 
   const handlePromoPress = useCallback(
     (item) => {
@@ -254,9 +216,7 @@ export default function HomeScreen() {
     ]
   );
 
-  // =======================================================
   // WHATSAPP COMMUNITY
-  // =======================================================
 
   const openCommunity = useCallback(async () => {
     if (
@@ -277,9 +237,7 @@ export default function HomeScreen() {
     );
   }, []);
 
-  // =======================================================
   // WHATSAPP SUPPORT
-  // =======================================================
 
   const openWhatsAppAgent = useCallback(async () => {
     await openWhatsAppUrl(
@@ -288,9 +246,13 @@ export default function HomeScreen() {
     );
   }, []);
 
-  // =======================================================
+  // OPEN SERVICES
+
+  const openServices = useCallback(() => {
+    navigation.navigate("Services");
+  }, [navigation]);
+
   // RENDER
-  // =======================================================
 
   return (
     <SafeAreaView
@@ -345,9 +307,7 @@ export default function HomeScreen() {
             </Text>
 
             <Pressable
-              onPress={() =>
-                navigation.navigate("Services")
-              }
+              onPress={openServices}
               style={({ pressed }) => [
                 styles.seeAllButton,
                 pressed && styles.seeAllButtonPressed,
@@ -385,12 +345,37 @@ export default function HomeScreen() {
               onPress={() => setCableTvVisible(true)}
             />
 
+            {/* CAC REGISTRATION */}
+
+            <ServiceItem
+              icon="business-outline"
+              label="CAC Registration"
+              isNew
+              onPress={openCacRegistration}
+            />
+
+            {/* TIN REGISTRATION */}
+
+            <ServiceItem
+              icon="document-text-outline"
+              label="TIN Registration"
+              isNew
+              onPress={() => navigation.navigate("TinRegistration")}
+            />
+
+            {/* SCUML REGISTRATION */}
+
+            <ServiceItem
+              icon="shield-checkmark-outline"
+              label="SCUML Registration"
+              isNew
+              onPress={() => setScumlVisible(true)}
+            />
+
             <ServiceItem
               icon="shield-checkmark-outline"
               label="IPE Clearance"
-              onPress={() =>
-                showComingSoon("IPE Clearance")
-              }
+              onPress={() => showComingSoon("IPE Clearance")}
             />
 
             {/* VERIFY BVN */}
@@ -430,9 +415,7 @@ export default function HomeScreen() {
             <ServiceItem
               icon="checkmark-circle-outline"
               label="NIN Validation"
-              onPress={() =>
-                showComingSoon("NIN Validation")
-              }
+              onPress={() => showComingSoon("NIN Validation")}
             />
 
             {/* EXAM RESULT PIN */}
@@ -448,9 +431,7 @@ export default function HomeScreen() {
             <ServiceItem
               icon="grid-outline"
               label="More"
-              onPress={() =>
-                navigation.navigate("Services")
-              }
+              onPress={openServices}
             />
           </View>
         </View>
@@ -460,8 +441,7 @@ export default function HomeScreen() {
         <Pressable
           style={({ pressed }) => [
             styles.whatsappCommunityButton,
-            pressed &&
-              styles.whatsappCommunityButtonPressed,
+            pressed && styles.whatsappCommunityButtonPressed,
           ]}
           onPress={openCommunity}
           accessibilityRole="button"
@@ -508,13 +488,9 @@ export default function HomeScreen() {
       <Pressable
         style={({ pressed }) => [
           styles.whatsappFloatingButton,
-          pressed &&
-            styles.whatsappFloatingButtonPressed,
+          pressed && styles.whatsappFloatingButtonPressed,
           {
-            bottom:
-              insets.bottom +
-              TAB_BAR_HEIGHT +
-              8,
+            bottom: insets.bottom + TAB_BAR_HEIGHT + 8,
           },
         ]}
         onPress={openWhatsAppAgent}
@@ -581,25 +557,41 @@ export default function HomeScreen() {
         visible={ninRecoveryVisible}
         onClose={() => setNinRecoveryVisible(false)}
       />
+
+      {/* CAC REGISTRATION MODAL */}
+
+      <CacRegistrationForm
+        visible={cacVisible}
+        onClose={closeCacRegistration}
+        onSubmit={submitCacRegistration}
+      />
+
+      {/* SCUML PRELIMINARY COMPANY INFORMATION MODAL */}
+
+      <ScumlCompanyInfoModal
+        visible={scumlVisible}
+        onClose={() => setScumlVisible(false)}
+      />
     </SafeAreaView>
   );
 }
 
-// =========================================================
-// SERVICE ITEM — NO PRESS/HOVER HIGHLIGHT
-// =========================================================
+// SERVICE ITEM — WITH OPTIONAL NEW BADGE
 
 function ServiceItem({
   icon,
   label,
   onPress,
+  isNew = false,
 }) {
   return (
     <Pressable
       onPress={onPress}
       style={styles.serviceItem}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={
+        isNew ? `${label}, new service` : label
+      }
     >
       <View style={styles.serviceIcon}>
         <Ionicons
@@ -607,6 +599,14 @@ function ServiceItem({
           size={20}
           color={BRAND_COLOR}
         />
+
+        {isNew && (
+          <View style={styles.newBadge}>
+            <Text style={styles.newBadgeText}>
+              NEW
+            </Text>
+          </View>
+        )}
       </View>
 
       <Text
@@ -619,9 +619,7 @@ function ServiceItem({
   );
 }
 
-// =========================================================
 // STYLES
-// =========================================================
 
 const styles = StyleSheet.create({
   container: {
@@ -730,7 +728,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     paddingHorizontal: 2,
     borderRadius: 10,
-    overflow: "hidden",
+    overflow: "visible",
   },
 
   serviceIcon: {
@@ -741,6 +739,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
+    position: "relative",
+    overflow: "visible",
+  },
+
+  newBadge: {
+    position: "absolute",
+    top: -4,
+    right: -13,
+    backgroundColor: "#16A34A",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#FFFFFF",
+    zIndex: 10,
+    elevation: 3,
+  },
+
+  newBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 7,
+    fontWeight: "900",
+    letterSpacing: 0.3,
   },
 
   serviceLabel: {

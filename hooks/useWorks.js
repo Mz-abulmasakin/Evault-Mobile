@@ -1,4 +1,3 @@
-// src/hooks/useWorks.js
 
 import {
   useCallback,
@@ -14,11 +13,13 @@ import {
   getNinStatus,
 } from "../api/identityApi";
 
-/**
- * =========================================================
- * STATUS HELPERS
- * =========================================================
- */
+import {
+  getServiceRequests,
+} from "../api/servicesApi";
+
+// =========================================================
+// STATUS HELPERS
+// =========================================================
 
 function normalizeStatus(value) {
   return String(value || "")
@@ -51,6 +52,8 @@ function mapWorkStatus(value) {
       "INPROGRESS",
       "WORKING",
       "ONGOING",
+      "UNDER_REVIEW",
+      "REVIEWING",
     ].includes(status)
   ) {
     return "ongoing";
@@ -86,11 +89,9 @@ function getRawStatus(item) {
   );
 }
 
-/**
- * =========================================================
- * REQUEST / DATE / VALUE HELPERS
- * =========================================================
- */
+// =========================================================
+// COMMON HELPERS
+// =========================================================
 
 function getRequestId(item) {
   return (
@@ -112,9 +113,7 @@ function getUpdatedDate(item) {
 }
 
 function formatDate(value) {
-  if (!value) {
-    return "—";
-  }
+  if (!value) return "—";
 
   const date = new Date(value);
 
@@ -144,65 +143,31 @@ function formatAmount(value) {
   })}`;
 }
 
-/**
- * =========================================================
- * RESPONSE UNWRAPPING
- * =========================================================
- */
-
 function unwrapArray(response) {
-  if (!response) {
-    return [];
-  }
+  if (!response) return [];
 
-  const root =
-    response?.data ??
-    response;
+  const root = response?.data ?? response;
 
-  if (Array.isArray(root)) {
-    return root;
-  }
-
-  if (Array.isArray(root?.data)) {
-    return root.data;
-  }
-
-  if (Array.isArray(root?.requests)) {
-    return root.requests;
-  }
-
-  if (Array.isArray(root?.items)) {
-    return root.items;
-  }
-
-  if (Array.isArray(root?.history)) {
-    return root.history;
-  }
-
-  if (Array.isArray(root?.results)) {
-    return root.results;
-  }
+  if (Array.isArray(root)) return root;
+  if (Array.isArray(root?.requests)) return root.requests;
+  if (Array.isArray(root?.items)) return root.items;
+  if (Array.isArray(root?.history)) return root.history;
+  if (Array.isArray(root?.results)) return root.results;
+  if (Array.isArray(root?.data)) return root.data;
 
   return [];
 }
 
 function unwrapRequest(response) {
-  if (!response) {
-    return null;
-  }
+  if (!response) return null;
 
-  const root =
-    response?.data ??
-    response;
+  const root = response?.data ?? response;
 
   if (!root || typeof root !== "object") {
     return null;
   }
 
-  if (
-    root.request &&
-    typeof root.request === "object"
-  ) {
+  if (root.request && typeof root.request === "object") {
     return root.request;
   }
 
@@ -211,9 +176,7 @@ function unwrapRequest(response) {
     typeof root.data === "object" &&
     !Array.isArray(root.data)
   ) {
-    if (root.data.request) {
-      return root.data.request;
-    }
+    if (root.data.request) return root.data.request;
 
     if (
       root.data.id ||
@@ -228,17 +191,10 @@ function unwrapRequest(response) {
   return root;
 }
 
-function mergeRefreshedRequest(
-  original,
-  response
-) {
-  const refreshed =
-    unwrapRequest(response);
+function mergeRefreshedRequest(original, response) {
+  const refreshed = unwrapRequest(response);
 
-  if (
-    !refreshed ||
-    typeof refreshed !== "object"
-  ) {
+  if (!refreshed || typeof refreshed !== "object") {
     return original;
   }
 
@@ -248,22 +204,16 @@ function mergeRefreshedRequest(
   };
 }
 
-/**
- * =========================================================
- * IPE MAPPER
- * =========================================================
- */
+// =========================================================
+// IPE MAPPER
+// =========================================================
 
 function mapIpeWork(item) {
-  const requestId =
-    getRequestId(item);
-
-  const rawStatus =
-    getRawStatus(item);
+  const requestId = getRequestId(item);
+  const rawStatus = getRawStatus(item);
 
   const result =
-    item?.result &&
-    typeof item.result === "object"
+    item?.result && typeof item.result === "object"
       ? item.result
       : {};
 
@@ -287,63 +237,36 @@ function mapIpeWork(item) {
     null;
 
   return {
-    id:
-      requestId !== null
-        ? `IPE-${requestId}`
-        : `IPE-${Date.now()}`,
+    id: requestId !== null
+      ? `IPE-${requestId}`
+      : `IPE-${Date.now()}`,
 
     requestId,
-
     service: "IPE",
-
     title: "IPE Clearance",
-
-    category:
-      "Identity / NIMC Service",
-
-    status:
-      mapWorkStatus(rawStatus),
-
+    category: "Identity / NIMC Service",
+    status: mapWorkStatus(rawStatus),
     rawStatus,
-
-    reference:
-      String(reference || "—"),
-
-    amount:
-      formatAmount(item?.amount),
-
-    date:
-      formatDate(
-        getUpdatedDate(item)
-      ),
-
-    updatedAt:
-      getUpdatedDate(item),
-
+    reference: String(reference || "—"),
+    amount: formatAmount(item?.amount),
+    date: formatDate(getUpdatedDate(item)),
+    updatedAt: getUpdatedDate(item),
     providerReference,
-
     newTrackingId,
-
     original: item,
   };
 }
 
-/**
- * =========================================================
- * NIN MAPPER
- * =========================================================
- */
+// =========================================================
+// NIN MAPPER
+// =========================================================
 
 function mapNinWork(item) {
-  const requestId =
-    getRequestId(item);
-
-  const rawStatus =
-    getRawStatus(item);
+  const requestId = getRequestId(item);
+  const rawStatus = getRawStatus(item);
 
   const result =
-    item?.result &&
-    typeof item.result === "object"
+    item?.result && typeof item.result === "object"
       ? item.result
       : {};
 
@@ -369,58 +292,94 @@ function mapNinWork(item) {
     null;
 
   return {
-    id:
-      requestId !== null
-        ? `NIN-${requestId}`
-        : `NIN-${Date.now()}`,
+    id: requestId !== null
+      ? `NIN-${requestId}`
+      : `NIN-${Date.now()}`,
 
     requestId,
-
     service: "NIN",
+    title: `NIN Validation • ${String(slipType).replace(/_/g, " ")}`,
+    category: "Identity Verification",
+    status: mapWorkStatus(rawStatus),
+    rawStatus,
+    reference: String(reference || "—"),
+    amount: formatAmount(item?.amount),
+    date: formatDate(getUpdatedDate(item)),
+    updatedAt: getUpdatedDate(item),
+    providerReference,
+    slipType,
+    original: item,
+  };
+}
 
-    title: `NIN Validation • ${String(
-      slipType
-    ).replace(/_/g, " ")}`,
+// =========================================================
+// CAC / TIN / SCUML MAPPER
+// =========================================================
 
-    category:
-      "Identity Verification",
+function mapCorporateServiceWork(item) {
+  const requestId = getRequestId(item);
 
-    status:
-      mapWorkStatus(rawStatus),
+  const serviceType = String(
+    item?.service_type ??
+    item?.serviceType ??
+    ""
+  ).trim().toUpperCase();
 
+  const entityType = String(
+    item?.entity_type ??
+    item?.entityType ??
+    ""
+  ).trim().toUpperCase();
+
+  const titles = {
+    CAC: "CAC Registration",
+    TIN: "TIN Registration",
+    SCUML: "SCUML Registration",
+  };
+
+  const rawStatus = getRawStatus(item);
+  const updatedAt = getUpdatedDate(item);
+
+  return {
+    id: `SERVICE-${requestId ?? item?.reference ?? Date.now()}`,
+    requestId,
+
+    service: serviceType,
+    title: titles[serviceType] || `${serviceType} Service`,
+
+    category: entityType
+      ? `${entityType.replace(/_/g, " ")} Registration`
+      : "Corporate Services",
+
+    status: mapWorkStatus(rawStatus),
     rawStatus,
 
-    reference:
-      String(reference || "—"),
+    reference: String(
+      item?.reference ??
+      item?.request_reference ??
+      requestId ??
+      "—"
+    ),
 
-    amount:
-      formatAmount(item?.amount),
+    amount: formatAmount(item?.amount),
+    date: formatDate(updatedAt),
+    updatedAt,
 
-    date:
-      formatDate(
-        getUpdatedDate(item)
-      ),
-
-    updatedAt:
-      getUpdatedDate(item),
-
-    providerReference,
-
-    slipType,
+    paymentStatus:
+      item?.payment_status ??
+      item?.paymentStatus ??
+      null,
 
     original: item,
   };
 }
 
-/**
- * =========================================================
- * TERMINAL STATUS
- * =========================================================
- */
+// =========================================================
+// TERMINAL STATUS
+// =========================================================
 
 function isTerminalStatus(value) {
-  const status =
-    normalizeStatus(value);
+  const status = normalizeStatus(value);
 
   return [
     "SUCCESS",
@@ -439,62 +398,32 @@ function isTerminalStatus(value) {
   ].includes(status);
 }
 
-/**
- * =========================================================
- * REFRESH IPE STATUS
- * =========================================================
- *
- * This uses the REAL getIpeStatus() frontend API.
- *
- * No backend changes are made here.
- * =========================================================
- */
+// =========================================================
+// REFRESH IPE STATUS
+// =========================================================
 
-async function refreshIpeWorkStatus(
-  items
-) {
-  if (!Array.isArray(items)) {
-    return [];
-  }
+async function refreshIpeWorkStatus(items) {
+  if (!Array.isArray(items)) return [];
 
   return Promise.all(
     items.map(async (item) => {
-      const currentStatus =
-        getRawStatus(item);
-
-      if (
-        isTerminalStatus(
-          currentStatus
-        )
-      ) {
+      if (isTerminalStatus(getRawStatus(item))) {
         return item;
       }
 
-      const requestId =
-        getRequestId(item);
+      const requestId = getRequestId(item);
 
-      if (
-        requestId === null ||
-        requestId === undefined
-      ) {
+      if (requestId === null || requestId === undefined) {
         return item;
       }
 
       try {
-        const response =
-          await getIpeStatus(
-            requestId
-          );
-
-        return mergeRefreshedRequest(
-          item,
-          response
-        );
+        const response = await getIpeStatus(requestId);
+        return mergeRefreshedRequest(item, response);
       } catch (error) {
         console.log(
           "[useWorks] IPE status refresh skipped:",
-          error?.message ||
-            "Unknown error"
+          error?.message || "Unknown error"
         );
 
         return item;
@@ -503,61 +432,32 @@ async function refreshIpeWorkStatus(
   );
 }
 
-/**
- * =========================================================
- * REFRESH NIN STATUS
- * =========================================================
- *
- * NIN status endpoint reads the existing stored request
- * status. We do not invent or call a provider endpoint.
- * =========================================================
- */
+// =========================================================
+// REFRESH NIN STATUS
+// =========================================================
 
-async function refreshNinWorkStatus(
-  items
-) {
-  if (!Array.isArray(items)) {
-    return [];
-  }
+async function refreshNinWorkStatus(items) {
+  if (!Array.isArray(items)) return [];
 
   return Promise.all(
     items.map(async (item) => {
-      const currentStatus =
-        getRawStatus(item);
-
-      if (
-        isTerminalStatus(
-          currentStatus
-        )
-      ) {
+      if (isTerminalStatus(getRawStatus(item))) {
         return item;
       }
 
-      const requestId =
-        getRequestId(item);
+      const requestId = getRequestId(item);
 
-      if (
-        requestId === null ||
-        requestId === undefined
-      ) {
+      if (requestId === null || requestId === undefined) {
         return item;
       }
 
       try {
-        const response =
-          await getNinStatus(
-            requestId
-          );
-
-        return mergeRefreshedRequest(
-          item,
-          response
-        );
+        const response = await getNinStatus(requestId);
+        return mergeRefreshedRequest(item, response);
       } catch (error) {
         console.log(
           "[useWorks] NIN status refresh skipped:",
-          error?.message ||
-            "Unknown error"
+          error?.message || "Unknown error"
         );
 
         return item;
@@ -566,308 +466,199 @@ async function refreshNinWorkStatus(
   );
 }
 
-/**
- * =========================================================
- * SORT WORKS
- * =========================================================
- */
+// =========================================================
+// SORT WORKS
+// =========================================================
 
-function sortWorksNewestFirst(
-  works
-) {
-  return [...works].sort(
-    (a, b) => {
-      const aTime = a?.updatedAt
-        ? new Date(
-            a.updatedAt
-          ).getTime()
-        : 0;
+function sortWorksNewestFirst(works) {
+  return [...works].sort((a, b) => {
+    const aTime = a?.updatedAt
+      ? new Date(a.updatedAt).getTime()
+      : 0;
 
-      const bTime = b?.updatedAt
-        ? new Date(
-            b.updatedAt
-          ).getTime()
-        : 0;
+    const bTime = b?.updatedAt
+      ? new Date(b.updatedAt).getTime()
+      : 0;
 
-      return bTime - aTime;
-    }
-  );
+    return bTime - aTime;
+  });
 }
 
-/**
- * =========================================================
- * HOOK
- * =========================================================
- */
+// =========================================================
+// MAIN HOOK
+// =========================================================
 
 export function useWorks() {
-  const [
-    allWorks,
-    setAllWorks,
-  ] = useState([]);
+  const [allWorks, setAllWorks] = useState([]);
+  const [activeTab, setActiveTab] = useState("all");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const [
-    activeTab,
-    setActiveTab,
-  ] = useState("all");
+  // -------------------------------------------------------
+  // LOAD ALL SERVICE OPERATIONS
+  // -------------------------------------------------------
 
-  const [
-    isLoading,
-    setIsLoading,
-  ] = useState(true);
+  const loadWorksData = useCallback(
+    async ({ initial = false } = {}) => {
+      if (initial) {
+        setIsLoading(true);
+      }
 
-  const [
-    isRefreshing,
-    setIsRefreshing,
-  ] = useState(false);
+      try {
+        const [
+          ipeResult,
+          ninResult,
+          servicesResult,
+        ] = await Promise.allSettled([
+          getIpeHistory({
+            limit: 50,
+            offset: 0,
+          }),
 
-  /**
-   * -------------------------------------------------------
-   * LOAD WORK DATA
-   * -------------------------------------------------------
-   */
+          getNinHistory(),
 
-  const loadWorksData =
-    useCallback(
-      async ({
-        initial = false,
-      } = {}) => {
+          getServiceRequests({
+            limit: 100,
+            offset: 0,
+          }),
+        ]);
+
+        // IPE
+        let ipeItems =
+          ipeResult.status === "fulfilled"
+            ? unwrapArray(ipeResult.value)
+            : [];
+
+        ipeItems = ipeItems.filter((item) => {
+          const provider = String(
+            item?.provider ||
+            item?.provider_name ||
+            ""
+          ).toLowerCase();
+
+          return provider === "instantipe";
+        });
+
+        ipeItems = await refreshIpeWorkStatus(ipeItems);
+
+        // NIN
+        let ninItems =
+          ninResult.status === "fulfilled"
+            ? unwrapArray(ninResult.value)
+            : [];
+
+        ninItems = ninItems.filter((item) => {
+          const provider = String(
+            item?.provider || ""
+          ).toLowerCase();
+
+          const validationType = String(
+            item?.validation_type ??
+            item?.validationType ??
+            item?.result?.validationType ??
+            ""
+          ).toLowerCase();
+
+          return (
+            provider === "networkdatasub" &&
+            validationType !== "phone"
+          );
+        });
+
+        ninItems = await refreshNinWorkStatus(ninItems);
+
+        // CAC / TIN / SCUML
+        const serviceItems =
+          servicesResult.status === "fulfilled"
+            ? unwrapArray(servicesResult.value)
+            : [];
+
+        const corporateItems = serviceItems.filter((item) => {
+          const type = String(
+            item?.service_type ??
+            item?.serviceType ??
+            ""
+          ).trim().toUpperCase();
+
+          return ["CAC", "TIN", "SCUML"].includes(type);
+        });
+
+        // COMBINE ALL SERVICES
+        const works = [
+          ...ipeItems.map(mapIpeWork),
+          ...ninItems.map(mapNinWork),
+          ...corporateItems.map(mapCorporateServiceWork),
+        ];
+
+        setAllWorks(sortWorksNewestFirst(works));
+
+        if (servicesResult.status === "rejected") {
+          console.log(
+            "[useWorks] Corporate services could not be loaded:",
+            servicesResult.reason?.message || servicesResult.reason
+          );
+        }
+      } catch (error) {
+        console.error(
+          "[useWorks] Error loading service operations:",
+          error
+        );
+      } finally {
         if (initial) {
-          setIsLoading(true);
+          setIsLoading(false);
         }
+      }
+    },
+    []
+  );
 
-        try {
-          const [
-            ipeResult,
-            ninResult,
-          ] =
-            await Promise.allSettled([
-              getIpeHistory({
-                limit: 50,
-                offset: 0,
-              }),
-
-              getNinHistory(),
-            ]);
-
-          /**
-           * =================================================
-           * IPE HISTORY
-           * =================================================
-           */
-
-          let ipeItems =
-            ipeResult.status ===
-            "fulfilled"
-              ? unwrapArray(
-                  ipeResult.value
-                )
-              : [];
-
-          ipeItems =
-            ipeItems.filter(
-              (item) => {
-                const provider =
-                  String(
-                    item?.provider ||
-                      item?.provider_name ||
-                      ""
-                  ).toLowerCase();
-
-                return (
-                  provider ===
-                  "instantipe"
-                );
-              }
-            );
-
-          ipeItems =
-            await refreshIpeWorkStatus(
-              ipeItems
-            );
-
-          /**
-           * =================================================
-           * NIN HISTORY
-           * =================================================
-           */
-
-          let ninItems =
-            ninResult.status ===
-            "fulfilled"
-              ? unwrapArray(
-                  ninResult.value
-                )
-              : [];
-
-          ninItems =
-            ninItems.filter(
-              (item) => {
-                const provider =
-                  String(
-                    item?.provider ||
-                      ""
-                  ).toLowerCase();
-
-                const validationType =
-                  String(
-                    item?.validation_type ??
-                      item?.validationType ??
-                      item?.result
-                        ?.validationType ??
-                      ""
-                  ).toLowerCase();
-
-                /**
-                 * Only NetworkDataSub NIN
-                 * validation belongs here.
-                 *
-                 * Phone recovery is intentionally
-                 * excluded from the Works NIN
-                 * validation list.
-                 */
-
-                return (
-                  provider ===
-                    "networkdatasub" &&
-                  validationType !==
-                    "phone"
-                );
-              }
-            );
-
-          ninItems =
-            await refreshNinWorkStatus(
-              ninItems
-            );
-
-          /**
-           * =================================================
-           * COMBINE
-           * =================================================
-           */
-
-          const works = [
-            ...ipeItems.map(
-              mapIpeWork
-            ),
-
-            ...ninItems.map(
-              mapNinWork
-            ),
-          ];
-
-          setAllWorks(
-            sortWorksNewestFirst(
-              works
-            )
-          );
-        } catch (error) {
-          console.error(
-            "[useWorks] Error loading service operations:",
-            error
-          );
-        } finally {
-          if (initial) {
-            setIsLoading(false);
-          }
-        }
-      },
-      []
-    );
-
-  /**
-   * -------------------------------------------------------
-   * INITIAL LOAD
-   * -------------------------------------------------------
-   */
-
+  // INITIAL LOAD
   useEffect(() => {
-    loadWorksData({
-      initial: true,
-    });
+    loadWorksData({ initial: true });
   }, [loadWorksData]);
 
-  /**
-   * -------------------------------------------------------
-   * AUTOMATIC REFRESH
-   * -------------------------------------------------------
-   *
-   * Refresh every 15 seconds while WorksScreen is mounted.
-   * -------------------------------------------------------
-   */
-
+  // AUTOMATIC REFRESH EVERY 15 SECONDS
   useEffect(() => {
-    const interval =
-      setInterval(() => {
-        loadWorksData();
-      }, 15000);
+    const interval = setInterval(() => {
+      loadWorksData();
+    }, 15000);
 
-    return () =>
-      clearInterval(interval);
+    return () => clearInterval(interval);
   }, [loadWorksData]);
 
-  /**
-   * -------------------------------------------------------
-   * FILTER
-   * -------------------------------------------------------
-   */
-
-  const filteredWorks =
-    useMemo(() => {
-      if (activeTab === "all") {
-        return allWorks;
-      }
-
-      if (
-        activeTab ===
-        "ongoing"
-      ) {
-        return allWorks.filter(
-          (item) =>
-            item?.status ===
-              "submitted" ||
-            item?.status ===
-              "ongoing"
-        );
-      }
-
-      if (
-        activeTab ===
-        "completed"
-      ) {
-        return allWorks.filter(
-          (item) =>
-            item?.status ===
-            "completed"
-        );
-      }
-
+  // FILTER
+  const filteredWorks = useMemo(() => {
+    if (activeTab === "all") {
       return allWorks;
-    }, [
-      activeTab,
-      allWorks,
-    ]);
+    }
 
-  /**
-   * -------------------------------------------------------
-   * MANUAL REFRESH
-   * -------------------------------------------------------
-   */
+    if (activeTab === "ongoing") {
+      return allWorks.filter(
+        (item) =>
+          item?.status === "submitted" ||
+          item?.status === "ongoing"
+      );
+    }
 
-  const refreshWorksList =
-    useCallback(
-      async () => {
-        setIsRefreshing(true);
+    if (activeTab === "completed") {
+      return allWorks.filter(
+        (item) => item?.status === "completed"
+      );
+    }
 
-        try {
-          await loadWorksData();
-        } finally {
-          setIsRefreshing(false);
-        }
-      },
-      [loadWorksData]
-    );
+    return allWorks;
+  }, [activeTab, allWorks]);
+
+  // MANUAL REFRESH
+  const refreshWorksList = useCallback(async () => {
+    setIsRefreshing(true);
+
+    try {
+      await loadWorksData();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [loadWorksData]);
 
   return {
     filteredWorks,

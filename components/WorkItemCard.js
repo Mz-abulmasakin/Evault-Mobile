@@ -12,7 +12,6 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
-
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 
@@ -67,17 +66,48 @@ function getStatusConfig(status) {
   }
 }
 
+function isCorporateService(work) {
+  const service = String(
+    work?.service ||
+    work?.original?.service_type ||
+    work?.original?.serviceType ||
+    ""
+  ).trim().toUpperCase();
+
+  return ["CAC", "TIN", "SCUML"].includes(service);
+}
+
+function getRequestId(work) {
+  return (
+    work?.requestId ??
+    work?.original?.requestId ??
+    work?.original?.request_id ??
+    work?.original?.id ??
+    null
+  );
+}
+
+function extractDocuments(result) {
+  if (Array.isArray(result?.documents)) {
+    return result.documents;
+  }
+
+  if (Array.isArray(result?.data?.documents)) {
+    return result.data.documents;
+  }
+
+  if (Array.isArray(result?.request?.documents)) {
+    return result.request.documents;
+  }
+
+  return [];
+}
+
 function safeFileName(name) {
   return String(name || "evault-document")
     .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
     .trim()
     .slice(0, 150);
-}
-
-function isCorporateService(service) {
-  return ["CAC", "TIN", "SCUML"].includes(
-    String(service || "").trim().toUpperCase()
-  );
 }
 
 export function WorkItemCard({ work }) {
@@ -88,17 +118,16 @@ export function WorkItemCard({ work }) {
   const [documentsError, setDocumentsError] = useState("");
   const [downloadingId, setDownloadingId] = useState(null);
 
-  const requestId = work?.requestId;
-  const isCorporate = isCorporateService(work?.service);
-  const isCompleted =
-    String(work?.status || "").toLowerCase() === "completed";
+  const requestId = getRequestId(work);
+  const isCorporate = isCorporateService(work);
 
-  // Load customer-visible documents for completed corporate requests.
+  // Load documents for CAC, TIN and SCUML requests.
+  // Do not depend on status mapping to display this section.
   useEffect(() => {
     let mounted = true;
 
     async function loadDocuments() {
-      if (!isCorporate || !isCompleted || !requestId) {
+      if (!isCorporate || !requestId) {
         setDocuments([]);
         setDocumentsError("");
         return;
@@ -109,15 +138,24 @@ export function WorkItemCard({ work }) {
 
       try {
         const result = await getServiceRequestDetails(requestId);
+        const availableDocuments = extractDocuments(result);
 
-        const availableDocuments = Array.isArray(result?.documents)
-          ? result.documents
-          : [];
+        console.log("[WorkItemCard] Service documents:", {
+          service: work?.service || work?.original?.service_type,
+          requestId,
+          documentCount: availableDocuments.length,
+          documents: availableDocuments,
+        });
 
         if (mounted) {
           setDocuments(availableDocuments);
         }
       } catch (error) {
+        console.error(
+          "[WorkItemCard] Document loading error:",
+          error
+        );
+
         if (mounted) {
           setDocumentsError(
             error?.message || "Unable to load service documents."
@@ -135,18 +173,18 @@ export function WorkItemCard({ work }) {
     return () => {
       mounted = false;
     };
-  }, [requestId, isCorporate, isCompleted]);
+  }, [requestId, isCorporate]);
 
-  // Download an individual customer-visible document.
   async function handleDownload(document) {
     if (!requestId || !document?.id) {
+      setDocumentsError("The document information is incomplete.");
       return;
     }
 
     try {
       setDownloadingId(String(document.id));
+      setDocumentsError("");
 
-      // Request a fresh signed download URL.
       const result = await getServiceDocumentDownloadUrl(
         requestId,
         document.id
@@ -158,13 +196,11 @@ export function WorkItemCard({ work }) {
         throw new Error("Document download link is unavailable.");
       }
 
-      // On web, open the signed document URL.
       if (Platform.OS === "web") {
         await Linking.openURL(downloadUrl);
         return;
       }
 
-      // Download into the app's document directory.
       const directory = FileSystem.documentDirectory;
 
       if (!directory) {
@@ -177,18 +213,20 @@ export function WorkItemCard({ work }) {
         "evault-document"
       );
 
-      const fileUri = `${directory}${fileName}`;
+      const fileUri = `${directory}${Date.now()}-${fileName}`;
 
       const downloaded = await FileSystem.downloadAsync(
         downloadUrl,
         fileUri
       );
 
-      if (downloaded.status < 200 || downloaded.status >= 300) {
+      if (
+        downloaded.status < 200 ||
+        downloaded.status >= 300
+      ) {
         throw new Error("The document could not be downloaded.");
       }
 
-      // Open the native sharing/saving sheet.
       const sharingAvailable = await Sharing.isAvailableAsync();
 
       if (sharingAvailable) {
@@ -203,13 +241,14 @@ export function WorkItemCard({ work }) {
         await Linking.openURL(downloaded.uri);
       }
     } catch (error) {
-      console.error("[WorkItemCard] Document download error:", error);
+      console.error(
+        "[WorkItemCard] Download error:",
+        error
+      );
 
-      const message =
-        error?.message || "Unable to download this document.";
-
-      // Render the error inside the card.
-      setDocumentsError(message);
+      setDocumentsError(
+        error?.message || "Unable to download this document."
+      );
     } finally {
       setDownloadingId(null);
     }
@@ -217,11 +256,11 @@ export function WorkItemCard({ work }) {
 
   return (
     <View style={styles.card}>
-      {/* TOP ROW */}
+      {/* HEADER */}
       <View style={styles.headerRow}>
         <View style={styles.identityBlock}>
           <Text style={styles.serviceLabel}>
-            {work?.service || "SERVICE"}
+            {work?.service || work?.original?.service_type || "SERVICE"}
           </Text>
 
           <Text style={styles.workId} numberOfLines={1}>
@@ -257,7 +296,6 @@ export function WorkItemCard({ work }) {
         {work?.title || "Service Request"}
       </Text>
 
-      {/* CATEGORY */}
       <Text style={styles.category} numberOfLines={1}>
         {work?.category || "Service Operation"}
       </Text>
@@ -265,18 +303,15 @@ export function WorkItemCard({ work }) {
       {/* PROVIDER REFERENCE */}
       {work?.providerReference ? (
         <View style={styles.referenceRow}>
-          <Text style={styles.referenceLabel}>
-            PROVIDER REF
-          </Text>
-
+          <Text style={styles.referenceLabel}>PROVIDER REF</Text>
           <Text style={styles.referenceValue} numberOfLines={1}>
             {work.providerReference}
           </Text>
         </View>
       ) : null}
 
-      {/* CUSTOMER DOCUMENTS */}
-      {isCorporate && isCompleted ? (
+      {/* CORPORATE SERVICE DOCUMENTS */}
+      {isCorporate ? (
         <View style={styles.documentsSection}>
           <View style={styles.documentsHeading}>
             <Ionicons
@@ -286,7 +321,7 @@ export function WorkItemCard({ work }) {
             />
 
             <Text style={styles.documentsTitle}>
-              Available Documents
+              Service Documents
             </Text>
           </View>
 
@@ -296,8 +331,9 @@ export function WorkItemCard({ work }) {
                 size="small"
                 color={BRAND_COLOR}
               />
+
               <Text style={styles.helperText}>
-                Loading documents...
+                Checking available documents...
               </Text>
             </View>
           ) : documents.length > 0 ? (
@@ -354,6 +390,7 @@ export function WorkItemCard({ work }) {
                           size={15}
                           color="#FFFFFF"
                         />
+
                         <Text style={styles.downloadButtonText}>
                           Download
                         </Text>
@@ -382,20 +419,13 @@ export function WorkItemCard({ work }) {
       <View style={styles.footerRow}>
         <View style={styles.footerColumn}>
           <Text style={styles.label}>AMOUNT</Text>
-
           <Text style={styles.value}>
             {work?.amount || "—"}
           </Text>
         </View>
 
-        <View
-          style={[
-            styles.footerColumn,
-            styles.rightAlign,
-          ]}
-        >
+        <View style={[styles.footerColumn, styles.rightAlign]}>
           <Text style={styles.label}>LAST UPDATED</Text>
-
           <Text style={styles.value} numberOfLines={2}>
             {work?.date || "—"}
           </Text>

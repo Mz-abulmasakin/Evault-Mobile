@@ -42,6 +42,7 @@ import NinRecoveryModal from "../components/NinRecoveryModal";
 import NinVerificationModal from "../components/NinVerificationModal";
 import UserCard from "../components/UserCard";
 import { submitCacRegistration } from "../services/cacApi";
+import { submitScumlServiceRequest } from "../api/servicesApi";
 
 // BRAND
 
@@ -147,6 +148,16 @@ export default function HomeScreen() {
 
   const closeCacRegistration = useCallback(() => {
     setCacVisible(false);
+  }, []);
+
+  // SCUML SUBMISSION HANDLER
+
+  const handleScumlSubmit = useCallback(async (payload) => {
+    return submitScumlServiceRequest({
+      details: payload.details,
+      transactionPin: payload.transactionPin,
+      supportingDocument: payload.supportingDocuments,
+    });
   }, []);
 
   // NIN MODAL HANDLERS
@@ -571,6 +582,7 @@ export default function HomeScreen() {
       <ScumlCompanyInfoModal
         visible={scumlVisible}
         onClose={() => setScumlVisible(false)}
+        onSubmit={handleScumlSubmit}
       />
     </SafeAreaView>
   );

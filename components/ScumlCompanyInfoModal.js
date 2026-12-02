@@ -19,6 +19,20 @@ import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 
 const BRAND = "#2A5FD3";
+const SCUML_FEE = 30000;
+
+const INITIAL_FORM = {
+  companyName: "",
+  cacNumber: "",
+  businessAddress: "",
+  businessActivity: "",
+  bankName: "",
+  accountName: "",
+  accountNumber: "",
+  directorName: "",
+  directorBVN: "",
+  idType: "",
+};
 
 export default function ScumlCompanyInfoModal({
   visible,
@@ -26,22 +40,9 @@ export default function ScumlCompanyInfoModal({
   onSubmit,
 }) {
   const [loading, setLoading] = useState(false);
-
-  const [form, setForm] = useState({
-    companyName: "",
-    cacNumber: "",
-    businessAddress: "",
-    businessActivity: "",
-    bankName: "",
-    accountName: "",
-    accountNumber: "",
-    directorName: "",
-    directorBVN: "",
-    idType: "",
-  });
-
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [transactionPin, setTransactionPin] = useState("");
   const [idDocument, setIdDocument] = useState(null);
-
   const [showIdTypes, setShowIdTypes] = useState(false);
 
   const idTypes = [
@@ -60,16 +61,15 @@ export default function ScumlCompanyInfoModal({
 
   const pickDirectorID = async () => {
     try {
-      const result =
-        await DocumentPicker.getDocumentAsync({
-          type: [
-            "image/jpeg",
-            "image/png",
-            "application/pdf",
-          ],
-          copyToCacheDirectory: true,
-          multiple: false,
-        });
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          "image/jpeg",
+          "image/png",
+          "application/pdf",
+        ],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
 
       if (result.canceled) return;
 
@@ -87,11 +87,11 @@ export default function ScumlCompanyInfoModal({
 
       setIdDocument(file);
     } catch (error) {
-      console.error("ID document picker error:", error);
+      console.error("SCUML document picker error:", error);
 
       Alert.alert(
         "Document Error",
-        "Unable to select the director's ID card."
+        "Unable to select the director's ID document."
       );
     }
   };
@@ -136,6 +136,14 @@ export default function ScumlCompanyInfoModal({
       return false;
     }
 
+    if (!/^\d{4}$/.test(transactionPin)) {
+      Alert.alert(
+        "Transaction PIN Required",
+        "Enter your four-digit transaction PIN."
+      );
+      return false;
+    }
+
     if (!idDocument) {
       Alert.alert(
         "Director's ID Required",
@@ -147,13 +155,20 @@ export default function ScumlCompanyInfoModal({
     return true;
   };
 
+  const resetForm = () => {
+    setForm({ ...INITIAL_FORM });
+    setTransactionPin("");
+    setIdDocument(null);
+    setShowIdTypes(false);
+  };
+
   const handleSubmit = async () => {
-    if (!validateForm()) return;
+    if (loading || !validateForm()) return;
 
     if (typeof onSubmit !== "function") {
       Alert.alert(
         "Not Connected",
-        "The SCUML information form has not yet been connected to the submission service."
+        "The SCUML submission service is not connected."
       );
       return;
     }
@@ -164,18 +179,18 @@ export default function ScumlCompanyInfoModal({
       const payload = {
         serviceType: "SCUML",
         requestCategory: "PRELIMINARY_COMPANY_INFORMATION",
+        transactionPin,
         details: {
           companyName: form.companyName.trim(),
           cacNumber: form.cacNumber.trim(),
           businessAddress: form.businessAddress.trim(),
           businessActivity: form.businessActivity.trim(),
-
+          documentTypes: ["DIRECTOR_ID"],
           bankDetails: {
             bankName: form.bankName.trim(),
             accountName: form.accountName.trim(),
             accountNumber: form.accountNumber.trim(),
           },
-
           director: {
             fullName: form.directorName.trim(),
             bvn: form.directorBVN.trim(),
@@ -185,39 +200,31 @@ export default function ScumlCompanyInfoModal({
         supportingDocuments: idDocument,
       };
 
-      await onSubmit(payload);
+      const result = await onSubmit(payload);
+
+      const reference =
+        result?.reference ||
+        result?.data?.reference ||
+        result?.serviceRequest?.reference ||
+        "";
+
+      resetForm();
+      onClose?.();
 
       Alert.alert(
-        "Submitted",
-        "Your preliminary company information has been submitted."
+        "SCUML Request Submitted",
+        reference
+          ? `Your SCUML request has been submitted successfully.\n\nReference: ${reference}`
+          : "Your SCUML request has been submitted successfully."
       );
-
-      setForm({
-        companyName: "",
-        cacNumber: "",
-        businessAddress: "",
-        businessActivity: "",
-        bankName: "",
-        accountName: "",
-        accountNumber: "",
-        directorName: "",
-        directorBVN: "",
-        idType: "",
-      });
-
-      setIdDocument(null);
-      onClose?.();
     } catch (error) {
-      console.error(
-        "SCUML preliminary submission error:",
-        error
-      );
+      console.error("SCUML submission error:", error);
 
       Alert.alert(
         "Submission Failed",
         error?.response?.data?.message ||
           error?.message ||
-          "Unable to submit your information. Please try again."
+          "Unable to submit your SCUML request. Please try again."
       );
     } finally {
       setLoading(false);
@@ -241,9 +248,13 @@ export default function ScumlCompanyInfoModal({
         placeholder={placeholder}
         placeholderTextColor="#9CA3AF"
         value={form[field]}
-        onChangeText={(value) =>
-          updateField(field, value)
-        }
+        onChangeText={(value) => {
+          if (options.numeric) {
+            updateField(field, value.replace(/\D/g, ""));
+          } else {
+            updateField(field, value);
+          }
+        }}
         keyboardType={options.keyboardType || "default"}
         autoCapitalize={options.autoCapitalize || "sentences"}
         multiline={options.multiline || false}
@@ -261,17 +272,10 @@ export default function ScumlCompanyInfoModal({
     >
       <KeyboardAvoidingView
         style={styles.container}
-        behavior={
-          Platform.OS === "ios" ? "padding" : undefined
-        }
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {/* HEADER */}
-
         <View style={styles.header}>
-          <Pressable
-            onPress={onClose}
-            style={styles.closeButton}
-          >
+          <Pressable onPress={onClose} style={styles.closeButton}>
             <Ionicons
               name="arrow-back"
               size={22}
@@ -283,7 +287,6 @@ export default function ScumlCompanyInfoModal({
             <Text style={styles.headerTitle}>
               SCUML Information
             </Text>
-
             <Text style={styles.headerSubtitle}>
               Preliminary company information
             </Text>
@@ -297,21 +300,35 @@ export default function ScumlCompanyInfoModal({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <View style={styles.feeCard}>
+            <View>
+              <Text style={styles.feeLabel}>
+                SCUML Processing Fee
+              </Text>
+              <Text style={styles.feeAmount}>
+                ₦{SCUML_FEE.toLocaleString("en-NG")}
+              </Text>
+            </View>
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={30}
+              color={BRAND}
+            />
+          </View>
+
           <View style={styles.notice}>
             <Ionicons
               name="information-circle"
               size={20}
               color={BRAND}
             />
-
             <Text style={styles.noticeText}>
               Provide your company, bank and director
               information for preliminary processing.
-              This is not a completed SCUML registration.
+              This submission is not itself a completed
+              SCUML registration.
             </Text>
           </View>
-
-          {/* COMPANY DETAILS */}
 
           <SectionTitle
             icon="business-outline"
@@ -344,8 +361,6 @@ export default function ScumlCompanyInfoModal({
             { multiline: true }
           )}
 
-          {/* BANK DETAILS */}
-
           <SectionTitle
             icon="wallet-outline"
             title="Bank Account Details"
@@ -369,11 +384,10 @@ export default function ScumlCompanyInfoModal({
             "10-digit account number",
             {
               keyboardType: "number-pad",
+              numeric: true,
               maxLength: 10,
             }
           )}
-
-          {/* DIRECTOR DETAILS */}
 
           <SectionTitle
             icon="person-outline"
@@ -392,11 +406,10 @@ export default function ScumlCompanyInfoModal({
             "Enter 11-digit BVN",
             {
               keyboardType: "number-pad",
+              numeric: true,
               maxLength: 11,
             }
           )}
-
-          {/* ID TYPE */}
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>
@@ -405,9 +418,7 @@ export default function ScumlCompanyInfoModal({
 
             <Pressable
               style={styles.selectInput}
-              onPress={() =>
-                setShowIdTypes(!showIdTypes)
-              }
+              onPress={() => setShowIdTypes(!showIdTypes)}
             >
               <Text
                 style={[
@@ -419,11 +430,7 @@ export default function ScumlCompanyInfoModal({
               </Text>
 
               <Ionicons
-                name={
-                  showIdTypes
-                    ? "chevron-up"
-                    : "chevron-down"
-                }
+                name={showIdTypes ? "chevron-up" : "chevron-down"}
                 size={18}
                 color="#6B7280"
               />
@@ -440,16 +447,12 @@ export default function ScumlCompanyInfoModal({
                       setShowIdTypes(false);
                     }}
                   >
-                    <Text style={styles.optionText}>
-                      {type}
-                    </Text>
+                    <Text style={styles.optionText}>{type}</Text>
                   </Pressable>
                 ))}
               </View>
             )}
           </View>
-
-          {/* UPLOAD ID */}
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>
@@ -487,7 +490,6 @@ export default function ScumlCompanyInfoModal({
                   size={15}
                   color="#DC2626"
                 />
-
                 <Text style={styles.removeFileText}>
                   Remove selected document
                 </Text>
@@ -495,7 +497,39 @@ export default function ScumlCompanyInfoModal({
             )}
           </View>
 
-          {/* SECURITY NOTICE */}
+          <SectionTitle
+            icon="lock-closed-outline"
+            title="Payment Confirmation"
+          />
+
+          <View style={styles.pinCard}>
+            <Text style={styles.pinDescription}>
+              Enter your four-digit transaction PIN to
+              authorise payment of ₦30,000 from your eVault
+              wallet.
+            </Text>
+
+            <Text style={styles.label}>
+              Transaction PIN
+            </Text>
+
+            <TextInput
+              style={styles.pinInput}
+              value={transactionPin}
+              onChangeText={(value) =>
+                setTransactionPin(
+                  value.replace(/\D/g, "").slice(0, 4)
+                )
+              }
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={4}
+              placeholder="Enter 4-digit PIN"
+              placeholderTextColor="#9CA3AF"
+              autoComplete="off"
+              textContentType="oneTimeCode"
+            />
+          </View>
 
           <View style={styles.securityNotice}>
             <Ionicons
@@ -503,15 +537,12 @@ export default function ScumlCompanyInfoModal({
               size={17}
               color="#15803D"
             />
-
             <Text style={styles.securityText}>
-              Your BVN and identity documents must be
-              transmitted securely and accessible only
-              to authorised personnel.
+              Your PIN is verified by the eVault backend.
+              Your BVN and identity documents are intended
+              for authorised processing personnel only.
             </Text>
           </View>
-
-          {/* SUBMIT */}
 
           <Pressable
             style={[
@@ -526,9 +557,8 @@ export default function ScumlCompanyInfoModal({
             ) : (
               <>
                 <Text style={styles.submitText}>
-                  Submit Company Information
+                  Pay ₦30,000 & Submit
                 </Text>
-
                 <Ionicons
                   name="arrow-forward"
                   size={18}
@@ -547,36 +577,20 @@ export default function ScumlCompanyInfoModal({
   );
 }
 
-// =========================================================
-// SECTION TITLE
-// =========================================================
-
 function SectionTitle({ icon, title }) {
   return (
     <View style={styles.sectionTitle}>
-      <Ionicons
-        name={icon}
-        size={19}
-        color={BRAND}
-      />
-
-      <Text style={styles.sectionTitleText}>
-        {title}
-      </Text>
+      <Ionicons name={icon} size={19} color={BRAND} />
+      <Text style={styles.sectionTitleText}>{title}</Text>
     </View>
   );
 }
-
-// =========================================================
-// STYLES
-// =========================================================
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F7F9FC",
   },
-
   header: {
     minHeight: 65,
     backgroundColor: "#FFFFFF",
@@ -586,36 +600,52 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
   },
-
   closeButton: {
     width: 35,
     height: 35,
     alignItems: "center",
     justifyContent: "center",
   },
-
   headerText: {
     flex: 1,
     marginLeft: 10,
   },
-
   headerTitle: {
     fontSize: 16,
     fontWeight: "800",
     color: "#111827",
   },
-
   headerSubtitle: {
     fontSize: 11,
     color: "#6B7280",
     marginTop: 2,
   },
-
   scrollContent: {
     padding: 16,
     paddingBottom: 35,
   },
-
+  feeCard: {
+    backgroundColor: "#EEF4FF",
+    borderRadius: 12,
+    padding: 15,
+    marginBottom: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "#D8E5FF",
+  },
+  feeLabel: {
+    color: "#475569",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  feeAmount: {
+    color: BRAND,
+    fontSize: 23,
+    fontWeight: "900",
+    marginTop: 4,
+  },
   notice: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -625,14 +655,12 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     gap: 9,
   },
-
   noticeText: {
     flex: 1,
     fontSize: 12,
     lineHeight: 18,
     color: "#334155",
   },
-
   sectionTitle: {
     flexDirection: "row",
     alignItems: "center",
@@ -643,24 +671,20 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
   },
-
   sectionTitleText: {
     fontSize: 14,
     fontWeight: "800",
     color: "#111827",
   },
-
   inputGroup: {
     marginBottom: 14,
   },
-
   label: {
     fontSize: 12,
     fontWeight: "700",
     color: "#374151",
     marginBottom: 7,
   },
-
   input: {
     minHeight: 47,
     backgroundColor: "#FFFFFF",
@@ -671,13 +695,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#111827",
   },
-
   multilineInput: {
     minHeight: 75,
     paddingTop: 12,
     textAlignVertical: "top",
   },
-
   selectInput: {
     minHeight: 47,
     backgroundColor: "#FFFFFF",
@@ -689,16 +711,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-
   selectText: {
     fontSize: 13,
     color: "#111827",
   },
-
   placeholder: {
     color: "#9CA3AF",
   },
-
   optionsContainer: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -707,19 +726,16 @@ const styles = StyleSheet.create({
     marginTop: 5,
     overflow: "hidden",
   },
-
   option: {
     paddingHorizontal: 13,
     paddingVertical: 13,
     borderBottomWidth: 1,
     borderBottomColor: "#F0F2F5",
   },
-
   optionText: {
     fontSize: 13,
     color: "#374151",
   },
-
   uploadBox: {
     minHeight: 115,
     backgroundColor: "#FFFFFF",
@@ -731,7 +747,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 12,
   },
-
   uploadTitle: {
     fontSize: 13,
     fontWeight: "700",
@@ -739,13 +754,11 @@ const styles = StyleSheet.create({
     marginTop: 7,
     textAlign: "center",
   },
-
   uploadSubtitle: {
     fontSize: 10,
     color: "#6B7280",
     marginTop: 5,
   },
-
   removeFile: {
     flexDirection: "row",
     alignItems: "center",
@@ -753,13 +766,37 @@ const styles = StyleSheet.create({
     alignSelf: "flex-end",
     marginTop: 8,
   },
-
   removeFileText: {
     fontSize: 11,
     color: "#DC2626",
     fontWeight: "600",
   },
-
+  pinCard: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#DCE2EA",
+    borderRadius: 10,
+    padding: 13,
+    marginBottom: 15,
+  },
+  pinDescription: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: "#475569",
+    marginBottom: 13,
+  },
+  pinInput: {
+    minHeight: 49,
+    backgroundColor: "#F9FAFB",
+    borderWidth: 1,
+    borderColor: "#DCE2EA",
+    borderRadius: 9,
+    paddingHorizontal: 14,
+    fontSize: 18,
+    letterSpacing: 9,
+    textAlign: "center",
+    color: "#111827",
+  },
   securityNotice: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -770,14 +807,12 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 20,
   },
-
   securityText: {
     flex: 1,
     fontSize: 11,
     lineHeight: 17,
     color: "#166534",
   },
-
   submitButton: {
     minHeight: 50,
     backgroundColor: BRAND,
@@ -787,17 +822,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
   },
-
   disabledButton: {
     opacity: 0.65,
   },
-
   submitText: {
     color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "800",
   },
-
   footerText: {
     fontSize: 10,
     color: "#9CA3AF",

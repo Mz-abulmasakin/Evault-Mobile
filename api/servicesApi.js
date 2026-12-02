@@ -13,9 +13,15 @@ function unwrapResponse(response) {
     if (
       body &&
       typeof body === "object" &&
-      Object.prototype.hasOwnProperty.call(body, "data")
+      Object.prototype.hasOwnProperty.call(body, "success")
     ) {
-      return body.data;
+      if (!body.success) {
+        throw new Error(
+          body.message || "The service request could not be completed."
+        );
+      }
+
+      return body.data ?? body;
     }
 
     return body;
@@ -36,23 +42,10 @@ function appendDocument(formData, file) {
   });
 }
 
-async function submitStatutoryRequest(endpoint, {
-  details,
-  transactionPin,
-  documents,
-}) {
-  if (!details || typeof details !== "object") {
-    throw new Error("Service information is required.");
-  }
-
-  if (!/^\d{4}$/.test(String(transactionPin || ""))) {
-    throw new Error("Enter your four-digit transaction PIN.");
-  }
-
-  if (!Array.isArray(documents) || documents.length === 0) {
-    throw new Error("Please attach the required supporting documents.");
-  }
-
+async function submitStatutoryRequest(
+  endpoint,
+  { details, transactionPin, documents = [] }
+) {
   try {
     const formData = new FormData();
 
@@ -63,27 +56,23 @@ async function submitStatutoryRequest(endpoint, {
       appendDocument(formData, file);
     });
 
-    const response = await api.post(endpoint, formData, {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
-    });
+    // Allow Axios/React Native to set the multipart boundary automatically.
+    const response = await api.post(endpoint, formData);
 
     return unwrapResponse(response);
   } catch (error) {
-    throw getApiError(error);
+    throw new Error(
+      getApiError(error) ||
+        error?.message ||
+        "Unable to submit your service request."
+    );
   }
 }
-
-// =========================================================
-// SUBMIT TIN REQUEST
-// POST /api/v1/services/requests/tin
-// =========================================================
 
 export async function submitTinServiceRequest({
   details,
   transactionPin,
-  documents,
+  documents = [],
 }) {
   return submitStatutoryRequest("/services/requests/tin", {
     details,
@@ -92,11 +81,6 @@ export async function submitTinServiceRequest({
   });
 }
 
-// =========================================================
-// SUBMIT SCUML REQUEST
-// POST /api/v1/services/requests/scuml
-// =========================================================
-
 export async function submitScumlServiceRequest({
   details,
   transactionPin,
@@ -104,76 +88,11 @@ export async function submitScumlServiceRequest({
   documents,
 }) {
   const selectedDocuments =
-    documents ||
-    (supportingDocument ? [supportingDocument] : []);
+    documents || (supportingDocument ? [supportingDocument] : []);
 
   return submitStatutoryRequest("/services/requests/scuml", {
     details,
     transactionPin,
     documents: selectedDocuments,
   });
-}
-
-// =========================================================
-// GET CUSTOMER SERVICE REQUESTS
-// GET /api/v1/services/requests
-// =========================================================
-
-export async function getServiceRequests(params = {}) {
-  try {
-    const response = await api.get("/services/requests", { params });
-    return unwrapResponse(response);
-  } catch (error) {
-    throw getApiError(error);
-  }
-}
-
-// =========================================================
-// GET ONE SERVICE REQUEST
-// GET /api/v1/services/requests/:requestId
-// =========================================================
-
-export async function getServiceRequestDetails(requestId) {
-  if (!requestId) {
-    throw new Error("Service request ID is required.");
-  }
-
-  try {
-    const response = await api.get(
-      `/services/requests/${encodeURIComponent(requestId)}`
-    );
-
-    return unwrapResponse(response);
-  } catch (error) {
-    throw getApiError(error);
-  }
-}
-
-// =========================================================
-// GET CUSTOMER DOCUMENT DOWNLOAD LINK
-// =========================================================
-
-export async function getServiceDocumentDownloadUrl(
-  requestId,
-  documentId
-) {
-  if (!requestId || !documentId) {
-    throw new Error("Request ID and document ID are required.");
-  }
-
-  try {
-    const response = await api.get(
-      `/services/requests/${encodeURIComponent(requestId)}/documents/${encodeURIComponent(documentId)}/download`
-    );
-
-    const result = unwrapResponse(response);
-
-    if (!result?.downloadUrl) {
-      throw new Error("Document download link is unavailable.");
-    }
-
-    return result;
-  } catch (error) {
-    throw getApiError(error);
-  }
 }
